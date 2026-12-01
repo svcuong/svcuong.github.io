@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hợp nhất GNSS, IMU và odometry bằng EKF cho robot mặt đất – mô hình hóa, khả quan sát và kiểm định tính nhất quán | Sái Văn Cường</title>
+<meta name="description" content="Xây dựng bộ lọc Kalman mở rộng cho phương tiện mặt đất từ mô hình động học, phân tích khả quan sát của bias con quay, xử lý đo bất đồng bộ và kiểm định tính nhất quán bằng NEES/NIS, kèm cấu hình robot_localization trên ROS 2.">
+<link rel="icon" type="image/png" href="/images/icon_hu47efca792e1e7000f9078d7b8f1dac48_31011_32x32_fill_lanczos_center_2.PNG">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]}};</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js" async></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+</head>
+<body>
+<div class="page">
+<aside class="side">
+  <a class="me" href="/vi/"><img src="/assets/img/avatar.jpg" alt="" width="72" height="72"><span>Sái Văn Cường</span></a>
+  <div class="lang" aria-label="Language"><a href="/" hreflang="en">EN</a> · <b>VI</b></div>
+  <nav aria-label="Main navigation"><ul>
+<li><a href="/vi/">Trang chủ</a></li>
+<li><a href="/vi/#publications">Công bố</a></li>
+<li><a href="/ai-control/" aria-current=page>AI &amp; Điều khiển</a></li>
+<li><a href="/ai-data-science/">AI &amp; Data Science</a></li>
+<li><a href="/vi/#research">Hướng nghiên cứu</a></li>
+<li><a href="/vi/gallery/">Hình ảnh</a></li>
+<li><a href="/vi/#cv">Lý lịch</a></li>
+<li><a href="/vi/#contact">Liên hệ</a></li>
+  </ul></nav>
+  <div class="follow"><span>Theo dõi</span><a href="https://scholar.google.com/citations?user=qhiD3RUAAAAJ&amp;hl=en">Google Scholar</a> <a href="https://orcid.org/0000-0003-0478-8838">ORCID</a> <a href="https://www.facebook.com/csdatascience">Facebook</a></div>
+</aside>
+<main class="main">
+<article class="article">
+<a class="back" href="/ai-control/">← AI &amp; Điều khiển</a>
+<h1>Hợp nhất GNSS, IMU và odometry bằng EKF cho robot mặt đất – mô hình hóa, khả quan sát và kiểm định tính nhất quán</h1>
+<div class="meta">Sái Văn Cường · 24/08/2026 · 10 phút đọc <span class="tag">EKF</span><span class="tag">Sensor fusion</span><span class="tag">GNSS/INS</span><span class="tag">UGV</span><span class="tag">ROS 2</span></div>
+<p>Định vị là tầng nền của mọi phương tiện tự hành: bộ lập quỹ đạo và bộ điều khiển chỉ tốt bằng ước lượng trạng thái mà chúng nhận được. Với robot mặt đất (UGV), ba nguồn đo phổ biến nhất bổ trợ nhau một cách tự nhiên. <strong>GNSS</strong> cho vị trí tuyệt đối nhưng tần số thấp (1–10 Hz), nhiễu đa đường và có thể mất tín hiệu. <strong>IMU</strong> cho vận tốc góc và gia tốc ở tần số cao (100–400 Hz) nhưng trôi theo thời gian. <strong>Odometry bánh xe</strong> cho vận tốc tịnh tiến tốt khi bánh bám, nhưng sai khi trượt. Bài này trình bày cách hợp nhất ba nguồn bằng bộ lọc Kalman mở rộng (EKF), tập trung vào ba vấn đề thường bị bỏ qua trong thực tế: mô hình nhiễu, khả quan sát và kiểm định tính nhất quán.</p>
+<h2 id="1-mô-hình-trạng-thái">1. Mô hình trạng thái</h2>
+<p>Với robot di chuyển trên mặt phẳng, ta chọn vector trạng thái</p>
+<p>$$
+\mathbf{x} = \begin{bmatrix} p_x &amp; p_y &amp; \psi &amp; v &amp; b_g \end{bmatrix}^\top ,
+$$</p>
+<p>trong đó $(p_x, p_y)$ là vị trí trong hệ ENU cục bộ, $\psi$ là góc hướng, $v$ là vận tốc dọc thân xe và $b_g$ là bias của con quay trục $z$. Con quay được dùng như <strong>đầu vào</strong> của mô hình quá trình thay vì như một phép đo, cách làm quen thuộc trong INS: $u = \omega_m$. Mô hình liên tục là</p>
+<p>$$
+\dot p_x = v\cos\psi,\quad \dot p_y = v\sin\psi,\quad \dot\psi = \omega_m - b_g - n_g,\quad \dot v = n_a,\quad \dot b_g = n_b ,
+$$</p>
+<p>với $n_g$ là nhiễu trắng của con quay, $n_a$ mô tả gia tốc chưa biết (mô hình vận tốc bước ngẫu nhiên) và $n_b$ là bước ngẫu nhiên của bias. Rời rạc hóa Euler với chu kỳ $\Delta t$ cho $\mathbf{x}_{k+1} = f(\mathbf{x}_k, u_k)$ và ma trận Jacobian</p>
+<p>$$
+F_k = \frac{\partial f}{\partial \mathbf{x}} =
+\begin{bmatrix}
+1 &amp; 0 &amp; -v\sin\psi\,\Delta t &amp; \cos\psi\,\Delta t &amp; 0\\
+0 &amp; 1 &amp; v\cos\psi\,\Delta t &amp; \sin\psi\,\Delta t &amp; 0\\
+0 &amp; 0 &amp; 1 &amp; 0 &amp; -\Delta t\\
+0 &amp; 0 &amp; 0 &amp; 1 &amp; 0\\
+0 &amp; 0 &amp; 0 &amp; 0 &amp; 1
+\end{bmatrix}.
+$$</p>
+<h3 id="nhiễu-quá-trình-lấy-từ-đâu">Nhiễu quá trình lấy từ đâu?</h3>
+<p>Sai lầm phổ biến nhất là chỉnh $Q$ bằng cảm tính. Với IMU, các tham số nên lấy từ <strong>phương sai Allan</strong>: mật độ phổ nhiễu góc ngẫu nhiên (ARW, đơn vị $\mathrm{rad}/\sqrt{\mathrm{s}}$) cho $\sigma_g$, và hệ số bước ngẫu nhiên tốc độ (RRW) cho $\sigma_b$. Khi đó ma trận nhiễu rời rạc xấp xỉ</p>
+<p>$$
+Q_k \approx G\,Q_c\,G^\top \Delta t, \qquad Q_c = \mathrm{diag}(\sigma_g^2,\ \sigma_a^2,\ \sigma_b^2),
+$$</p>
+<p>với $G$ ánh xạ các nguồn nhiễu vào các thành phần $(\psi, v, b_g)$. Chỉ riêng $\sigma_a$ là tham số "thiết kế" thật sự, phản ánh mức cơ động của xe.</p>
+<h2 id="2-mô-hình-đo">2. Mô hình đo</h2>
+<p><strong>GNSS.</strong> Sau khi chiếu kinh độ/vĩ độ sang ENU quanh một điểm gốc, phép đo là $\mathbf{z}_{gps} = [p_x, p_y]^\top + \mathbf{n}$ nên $H_{gps} = [I_2\ \ 0_{2\times3}]$. Nếu anten đặt lệch tâm xe một đoạn $\mathbf{l}$ (lever arm), mô hình đo phải là $\mathbf{p} + R(\psi)\mathbf{l}$; bỏ qua chi tiết này gây sai số tỉ lệ với vận tốc quay. Hiệp phương sai $R_{gps}$ nên lấy từ chỉ số độ chính xác mà máy thu báo (HDOP hoặc ma trận hiệp phương sai trong bản tin NMEA/UBX), không cố định.</p>
+<p><strong>Odometry bánh xe.</strong> Phép đo vận tốc dọc $z_{odo} = v + n_{odo}$, $H_{odo} = [0\ 0\ 0\ 1\ 0]$.</p>
+<p><strong>Ràng buộc phi holonom (NHC).</strong> Xe bánh không trượt ngang nên vận tốc ngang bằng không. Ta đưa ràng buộc này vào như một <em>phép đo giả</em> $z = 0$ với phương sai nhỏ. Trong mô hình 2D ở trên ràng buộc đã ngầm có trong động học; với mô hình 3D có vận tốc ba trục, NHC là nguồn thông tin quan trọng giúp ổn định góc hướng.</p>
+<h2 id="3-khả-quan-sát-khi-nào-bias-con-quay-ước-lượng-được">3. Khả quan sát: khi nào bias con quay ước lượng được?</h2>
+<p>Một bộ lọc chạy "đúng code" vẫn có thể cho kết quả vô nghĩa nếu trạng thái không khả quan sát. Xét ma trận khả quan sát cục bộ $\mathcal{O} = [H^\top,\ (HF)^\top,\ (HF^2)^\top, \dots]^\top$ của hệ tuyến tính hóa. Khi robot <strong>đứng yên</strong> ($v = 0$), các cột của $F$ ứng với $\psi$ có hệ số $v\sin\psi$, $v\cos\psi$ bằng không: GNSS không cung cấp thông tin về góc hướng, và $\psi$ cùng $b_g$ chỉ được ràng buộc qua tích phân con quay. Hệ quả:</p>
+<ul>
+<li>Góc hướng <strong>không khả quan sát</strong> khi đứng yên chỉ với GNSS đơn anten. Muốn có hướng ban đầu cần xe chuyển động, hoặc GNSS hai anten, hoặc từ kế.</li>
+<li>Khi xe đi thẳng đều, $b_g$ khả quan sát yếu: sai số bias làm hướng trôi, kéo theo vị trí lệch dần, và GNSS "nhìn thấy" độ lệch này sau một khoảng thời gian. Khi xe quay vòng, thông tin về bias mạnh lên rõ rệt.</li>
+<li>Khi đứng yên, có thể dùng <strong>cập nhật vận tốc không</strong> (ZUPT) và <strong>cập nhật tốc độ góc không</strong> (ZARU): $\omega_m - b_g = 0$ là phép đo trực tiếp của bias. Đây là cách rẻ nhất để giữ bias hội tụ.</li>
+</ul>
+<p>Thực tế, nên theo dõi các giá trị riêng của $P$ theo thời gian: thành phần nào có phương sai không giảm trong một kịch bản chuyển động cho biết trạng thái đó không được kích thích đủ.</p>
+<h2 id="4-những-chi-tiết-làm-nên-khác-biệt">4. Những chi tiết làm nên khác biệt</h2>
+<ol>
+<li><strong>Chuẩn hóa góc trong phần dư.</strong> Phần dư hướng $z_\psi - \hat\psi$ phải được đưa về $(-\pi, \pi]$, nếu không bộ lọc sẽ "nhảy" khi hướng đi qua $\pm\pi$.</li>
+<li><strong>Dạng Joseph</strong> cho cập nhật hiệp phương sai, $P^+ = (I-KH)P^-(I-KH)^\top + KRK^\top$, giữ $P$ đối xứng và xác định dương trước sai số làm tròn.</li>
+<li><strong>Đo bất đồng bộ.</strong> Mỗi cảm biến đến ở một thời điểm khác. Bộ lọc dự đoán tới đúng tem thời gian của phép đo rồi mới cập nhật. Với phép đo đến trễ (GNSS thường trễ 50–200 ms), giữ một bộ đệm trạng thái và cập nhật lại từ thời điểm đo.</li>
+<li><strong>Loại phép đo ngoại lai bằng cổng $\chi^2$.</strong> Với phần dư $\boldsymbol\nu$ và hiệp phương sai phần dư $S = HP^-H^\top + R$, khoảng cách Mahalanobis bình phương $d^2 = \boldsymbol\nu^\top S^{-1}\boldsymbol\nu$ tuân theo phân phối $\chi^2_m$ nếu mô hình đúng. Bỏ phép đo khi $d^2$ vượt ngưỡng, chẳng hạn phân vị 99% của $\chi^2_2$ là 9,21 với GNSS 2 chiều. Đây là phòng tuyến chính chống lại nhiễu đa đường.</li>
+</ol>
+<h2 id="5-kiểm-định-tính-nhất-quán-nees-và-nis">5. Kiểm định tính nhất quán: NEES và NIS</h2>
+<p>Một bộ lọc <strong>nhất quán</strong> khi hiệp phương sai nó báo cáo khớp với sai số thực. Bar-Shalom và cộng sự đưa ra hai phép kiểm:</p>
+<p>$$
+\epsilon_k = \tilde{\mathbf{x}}_k^\top P_k^{-1}\tilde{\mathbf{x}}_k \quad\text{(NEES)}, \qquad
+\eta_k = \boldsymbol\nu_k^\top S_k^{-1}\boldsymbol\nu_k \quad\text{(NIS)} .
+$$</p>
+<p>NEES cần trạng thái thật $\mathbf{x}$ nên chỉ dùng được trong mô phỏng; NIS dùng được cả với dữ liệu thật. Với $N$ lần chạy Monte Carlo, trung bình $\bar\epsilon_k$ nhân $N$ tuân theo $\chi^2_{Nn}$; ta kiểm tra $\bar\epsilon_k$ có nằm trong khoảng tin cậy 95% quanh $n$ (số chiều trạng thái) hay không. Diễn giải:</p>
+<ul>
+<li>$\bar\epsilon$ <strong>lớn hơn</strong> cận trên: bộ lọc quá tự tin. Thường do $Q$ quá nhỏ hoặc mô hình thiếu một nguồn sai số (bias, lever arm, trễ thời gian).</li>
+<li>$\bar\epsilon$ <strong>nhỏ hơn</strong> cận dưới: bộ lọc quá thận trọng, phản ứng chậm và loại bỏ nhầm thông tin tốt.</li>
+</ul>
+<p>Đây là cách khách quan để chỉnh $Q$ và $R$, thay cho việc "nhìn đồ thị thấy mượt".</p>
+<h2 id="6-cài-đặt-tối-giản-bằng-python">6. Cài đặt tối giản bằng Python</h2>
+<p>Đoạn mã dưới đây cài đặt bước dự đoán và cập nhật có cổng $\chi^2$. Nó đủ để chạy Monte Carlo trên quỹ đạo mô phỏng và vẽ NEES/NIS.</p>
+<pre><code class="language-python">import numpy as np
+from scipy.stats import chi2
+
+def wrap(a):
+    return (a + np.pi) % (2 * np.pi) - np.pi
+
+def predict(x, P, omega_m, dt, q):
+    px, py, psi, v, bg = x
+    x = np.array([px + v*np.cos(psi)*dt, py + v*np.sin(psi)*dt,
+                  wrap(psi + (omega_m - bg)*dt), v, bg])
+    F = np.eye(5)
+    F[0, 2], F[0, 3] = -v*np.sin(psi)*dt, np.cos(psi)*dt
+    F[1, 2], F[1, 3] = v*np.cos(psi)*dt, np.sin(psi)*dt
+    F[2, 4] = -dt
+    G = np.zeros((5, 3)); G[2, 0] = -1; G[3, 1] = 1; G[4, 2] = 1
+    Q = G @ np.diag(q) @ G.T * dt
+    return x, F @ P @ F.T + Q
+
+def update(x, P, z, H, R, gate=0.99):
+    nu = z - H @ x
+    S = H @ P @ H.T + R
+    nis = float(nu @ np.linalg.solve(S, nu))
+    if nis &gt; chi2.ppf(gate, df=len(z)):
+        return x, P, nis, False          # reject outlier
+    K = P @ H.T @ np.linalg.inv(S)
+    I_KH = np.eye(len(x)) - K @ H
+    x = x + K @ nu
+    x[2] = wrap(x[2])
+    P = I_KH @ P @ I_KH.T + K @ R @ K.T  # Joseph form
+    return x, P, nis, True
+
+H_gps = np.hstack([np.eye(2), np.zeros((2, 3))])
+H_odo = np.array([[0, 0, 0, 1, 0.]])
+</code></pre>
+<h2 id="7-triển-khai-trên-ros-2-robot_localization">7. Triển khai trên ROS 2: robot_localization</h2>
+<p>Trên ROS 2, gói <code>robot_localization</code> (Moore &amp; Stouch, 2014) cài sẵn EKF/UKF 15 trạng thái. Kiến trúc chuẩn gồm hai bộ lọc: một EKF trong khung <code>odom</code> chỉ hợp nhất odometry và IMU để có ước lượng liên tục, mượt cho bộ điều khiển; một EKF trong khung <code>map</code> hợp nhất thêm GNSS (qua <code>navsat_transform_node</code>) để có vị trí tuyệt đối, chấp nhận nhảy nhỏ. Trích đoạn cấu hình EKF thứ hai:</p>
+<pre><code class="language-yaml">ekf_filter_node_map:
+  ros__parameters:
+    frequency: 50.0
+    two_d_mode: true
+    world_frame: map
+    odom0: /wheel/odometry
+    # x y z | roll pitch yaw | vx vy vz | vroll vpitch vyaw | ax ay az
+    odom0_config: [false, false, false,  false, false, false,
+                   true,  true,  false,  false, false, true,
+                   false, false, false]
+    imu0: /imu/data
+    imu0_config: [false, false, false,  false, false, false,
+                  false, false, false,  false, false, true,
+                  true,  false, false]
+    imu0_remove_gravitational_acceleration: true
+    odom1: /odometry/gps          # output of navsat_transform_node
+    odom1_config: [true,  true,  false,  false, false, false,
+                   false, false, false,  false, false, false,
+                   false, false, false]
+    odom1_pose_rejection_threshold: 3.0   # Mahalanobis distance gate
+</code></pre>
+<p>Lưu ý <code>odom0_config</code> dùng $v_y$ của odometry (bằng 0 với xe vi sai): đó chính là ràng buộc phi holonom ở mục 2.</p>
+<h2 id="8-kiểm-chứng-trong-mô-phỏng">8. Kiểm chứng trong mô phỏng</h2>
+<p>Gazebo cung cấp sẵn cảm biến IMU và NavSat với nhiễu Gauss cấu hình được, nên có thể dựng toàn bộ chuỗi trên mà không cần phần cứng. Quy trình kiểm chứng nên gồm: (i) chạy nhiều lần với hạt giống nhiễu khác nhau để tính NEES trung bình; (ii) cố ý cắt GNSS trong 30–60 s để đo tốc độ trôi khi chỉ còn IMU và odometry; (iii) thêm phép đo GNSS ngoại lai để kiểm tra cổng $\chi^2$; (iv) cho xe đứng yên lâu để kiểm tra ZUPT/ZARU giữ được bias. Chỉ khi bộ lọc vượt qua các phép thử này trong mô phỏng mới nên đưa lên xe thật, nơi không có "trạng thái thật" để đối chiếu.</p>
+<h2 id="kết-luận">Kết luận</h2>
+<p>EKF cho GNSS/IMU/odometry không khó về thuật toán, nhưng khó ở chỗ <strong>mô hình hóa trung thực</strong>: nhiễu lấy từ đặc tính cảm biến, các hiệu ứng hình học như lever arm, thời gian trễ, và hiểu trạng thái nào thực sự khả quan sát trong từng kiểu chuyển động. NEES/NIS biến việc chỉnh bộ lọc từ nghệ thuật thành phép kiểm thống kê. Ở bài sau, tôi sẽ mở rộng sang định vị bằng LiDAR, nơi phép đo không còn là vị trí mà là cả một đám mây điểm.</p>
+<h2 id="tài-liệu-tham-khảo">Tài liệu tham khảo</h2>
+<ol>
+<li>Y. Bar-Shalom, X. R. Li, T. Kirubarajan. <em>Estimation with Applications to Tracking and Navigation</em>. Wiley, 2001.</li>
+<li>S. Thrun, W. Burgard, D. Fox. <em>Probabilistic Robotics</em>. MIT Press, 2005.</li>
+<li>P. D. Groves. <em>Principles of GNSS, Inertial, and Multisensor Integrated Navigation Systems</em>, 2nd ed. Artech House, 2013.</li>
+<li>J. Solà. "Quaternion kinematics for the error-state Kalman filter." arXiv:1711.02508, 2017.</li>
+<li>T. Moore, D. Stouch. "A generalized extended Kalman filter implementation for the Robot Operating System." <em>Intelligent Autonomous Systems 13</em>, 2014.</li>
+<li>N. El-Sheimy, H. Hou, X. Niu. "Analysis and modeling of inertial sensors using Allan variance." <em>IEEE Trans. Instrumentation and Measurement</em>, 57(1), 2008.</li>
+</ol>
+</article>
+<footer class="foot">© 2026 Sái Văn Cường · <a href="/ai-data-science/">Trang cũ: Khoa Học Dữ Liệu</a></footer>
+</main>
+</div>
+<script src="/assets/site.js" defer></script>
+</body>
+</html>

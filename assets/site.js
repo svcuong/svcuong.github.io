@@ -38,11 +38,24 @@
   render();
 })();
 
-// Gallery lightbox: click a photo to enlarge; ← → to browse, Esc to close.
+// Gallery album tabs: show one album at a time.
 (function () {
-  var links = Array.prototype.slice.call(document.querySelectorAll("a[data-lightbox]"));
-  if (!links.length) return;
-  var box, img, cap, i = 0;
+  var tabs = document.getElementById("albums");
+  if (!tabs) return;
+  tabs.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button");
+    if (!b) return;
+    tabs.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-selected", x === b); });
+    document.querySelectorAll(".gallery[data-album]").forEach(function (g) {
+      g.hidden = g.dataset.album !== b.dataset.album;
+    });
+  });
+})();
+
+// Gallery lightbox: click a photo to enlarge; ← → to browse within its album, Esc to close.
+(function () {
+  if (!document.querySelector("a[data-lightbox]")) return;
+  var links = [], box, img, cap, i = 0;
 
   function show(n) {
     i = (n + links.length) % links.length;
@@ -73,7 +86,11 @@
     document.addEventListener("keydown", key);
     show(n);
   }
-  links.forEach(function (a, n) {
-    a.addEventListener("click", function (ev) { ev.preventDefault(); open(n); });
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest("a[data-lightbox]");
+    if (!a || box) return;
+    ev.preventDefault();
+    links = Array.prototype.slice.call(a.closest(".gallery").querySelectorAll("a[data-lightbox]"));
+    open(links.indexOf(a));
   });
 })();

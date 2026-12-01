@@ -7,7 +7,10 @@
   },
   "photo": "/assets/img/avatar.jpg",
   "gallery": {
-    "folder": "about-me/gallery/gallery",
+    "albums": [
+      {"key": "hoat-dong", "folder": "about-me/gallery/gallery/hoat-dong", "title": {"en": "Activities", "vi": "Hoạt động"}},
+      {"key": "ca-nhan", "folder": "about-me/gallery/gallery/ca-nhan", "title": {"en": "Personal", "vi": "Cá nhân"}}
+    ],
     "exclude": [],
     "captions": {}
   },

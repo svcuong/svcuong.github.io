@@ -53,8 +53,8 @@ UI = {
         "count": "{n} of {m} items", "cited": "cited", "tag_vi": "in Vietnamese", "tag_ru": "in Russian",
         "pub_note": 'Citation counts from <a href="{u}">Google Scholar</a>, {d}. Where Scholar lists the same '
                     'paper more than once, its citations are added together here.',
-        "blog_intro": "Notes on robotics, intelligent control, state estimation and learning for control, "
-                      "written (mostly in Vietnamese) for students and engineers.",
+        "blog_intro": "Notes on robotics, intelligent control, state estimation and learning for control "
+                      "(mostly in Vietnamese).",
         "all_posts": "All posts →",
         "ds_more": "AI &amp; Data Science: earlier posts on data science with R and Python →",
         "no_posts": "The first posts are on their way.", "old_site": "Old site: Khoa Học Dữ Liệu",
@@ -73,8 +73,7 @@ UI = {
         "count": "{n} / {m} mục", "cited": "trích dẫn", "tag_vi": "tiếng Việt", "tag_ru": "tiếng Nga",
         "pub_note": 'Số trích dẫn lấy từ <a href="{u}">Google Scholar</a>, {d}. Bài xuất hiện nhiều lần trên '
                     'Scholar được gộp lại và cộng dồn trích dẫn.',
-        "blog_intro": "Ghi chép về robot, điều khiển thông minh, ước lượng trạng thái và học máy cho điều khiển, "
-                      "viết cho sinh viên và kỹ sư.",
+        "blog_intro": "Ghi chép về robot, điều khiển thông minh, ước lượng trạng thái và học máy cho điều khiển.",
         "all_posts": "Tất cả bài viết →",
         "ds_more": "AI &amp; Data Science: các bài cũ về khoa học dữ liệu với R và Python →",
         "no_posts": "Các bài viết đầu tiên đang được chuẩn bị.", "old_site": "Trang cũ: Khoa Học Dữ Liệu",
@@ -370,66 +369,114 @@ def build_blog(profile, posts):
     images = CONTENT / "images"
     if images.is_dir():
         shutil.copytree(images, OUT_BLOG / "images", dirs_exist_ok=True)
+    # remove pages of posts whose .md file was deleted (or turned into a draft)
+    keep = {p["slug"] for p in posts} | {"images"}
+    for d in OUT_BLOG.iterdir():
+        if d.is_dir() and d.name not in keep and (d / "index.html").exists():
+            shutil.rmtree(d)
+            print(f"  đã xóa trang cũ: ai-control/{d.name}/")
 
 
 # ---------------------------------------------------------------- gallery
-PHOTO_RE = re.compile(r"^(?!avatar)[^_]+\.(jpe?g|png|webp)$", re.I)  # skip avatar.* and Hugo's *_hu..._resize.jpg
-THUMBS = ROOT / "assets" / "gallery"
+PHOTO_RE = re.compile(r"\.(jpe?g|png|webp)$", re.I)
+GALLERY_OUT = ROOT / "assets" / "gallery"          # generated: web-size photos + thumbs/, safe to wipe
+_gallery_cache = None
 
 
-def gallery_photos(profile):
-    """[(full-size url, thumbnail url, caption dict)] for every photo in the gallery folder."""
+def _resize(src, dest, size, quality):
+    from PIL import Image, ImageOps
+    if dest.exists() and dest.stat().st_mtime >= src.stat().st_mtime:
+        with Image.open(src) as s, Image.open(dest) as d:   # headers only: cheap
+            if max(d.size) == min(size, max(s.size)):
+                return                                       # up to date
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(src) as im:
+        im = ImageOps.exif_transpose(im).convert("RGB")   # phone photos: apply EXIF rotation
+        im.thumbnail((size, size))
+        im.save(dest, quality=quality, optimize=True, progressive=True)
+
+
+def gallery_albums(profile):
+    """[{key, title, photos: [(web url, thumb url, caption)]}], first album = shown by default.
+
+    Each album is a folder of original photos; the site shows resized copies from assets/gallery/<key>/.
+    """
+    global _gallery_cache
+    if _gallery_cache is not None:
+        return _gallery_cache
     g = profile.get("gallery") or {}
-    folder = ROOT / g.get("folder", "")
-    if not g or not folder.is_dir():
-        return []
-    try:
-        from PIL import Image
-    except ImportError:  # no Pillow: thumbnails fall back to the full image
-        Image = None
-    photos = []
-    for f in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
-        if not PHOTO_RE.match(f.name) or f.name in g.get("exclude", []):
+    albums, made = [], set()
+    for a in g.get("albums", []):
+        folder = ROOT / a["folder"]
+        if not folder.is_dir():
             continue
-        url = "/" + f.relative_to(ROOT).as_posix()
-        thumb = THUMBS / (f.stem + ".jpg")
-        if Image and (not thumb.exists() or thumb.stat().st_mtime < f.stat().st_mtime):
-            THUMBS.mkdir(parents=True, exist_ok=True)
-            with Image.open(f) as im:
-                im = im.convert("RGB")
-                im.thumbnail((720, 720))
-                im.save(thumb, quality=82, optimize=True)
-        thumb_url = "/" + thumb.relative_to(ROOT).as_posix() if thumb.exists() else url
-        photos.append((url, thumb_url, g.get("captions", {}).get(f.name, "")))
-    return photos
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            sys.exit("Gallery cần thư viện Pillow: chạy  pip install pillow")
+        photos = []
+        for f in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+            if not f.is_file() or not PHOTO_RE.search(f.name) or f.name in g.get("exclude", []):
+                continue
+            slug = re.sub(r"[^a-z0-9]+", "-", f.stem.lower()).strip("-") + ".jpg"
+            web = GALLERY_OUT / a["key"] / slug
+            thumb = GALLERY_OUT / a["key"] / "thumbs" / slug
+            _resize(f, web, 1920, 85)
+            _resize(f, thumb, 720, 80)
+            made.update({web, thumb})
+            photos.append(("/" + web.relative_to(ROOT).as_posix(), "/" + thumb.relative_to(ROOT).as_posix(),
+                           g.get("captions", {}).get(f.name, "")))
+        if photos:
+            albums.append({"key": a["key"], "title": a.get("title", a["key"]), "photos": photos})
+    if albums:  # remove generated files of photos that were moved or deleted
+        for old in GALLERY_OUT.rglob("*.jpg"):
+            if old not in made:
+                old.unlink()
+        for d in sorted(GALLERY_OUT.rglob("*"), reverse=True):   # then drop empty folders
+            if d.is_dir() and not any(d.iterdir()):
+                d.rmdir()
+    _gallery_cache = albums
+    return albums
 
 
-def photo_grid(photos, lang, limit=None):
+def gallery_count(profile):
+    return sum(len(a["photos"]) for a in gallery_albums(profile))
+
+
+def photo_grid(photos, lang, limit=None, attrs=""):
     items = []
     for url, thumb, cap in photos[:limit]:
         c = e(t(cap, lang)) if cap else ""
         items.append(f'<a class="ph" href="{url}" data-lightbox data-caption="{c}">'
                      f'<img src="{thumb}" alt="{c}" loading="lazy"></a>')
-    return '<div class="gallery">' + "".join(items) + "</div>"
+    return f'<div class="gallery"{attrs}>' + "".join(items) + "</div>"
 
 
 def gallery_strip(profile, lang):
-    photos = gallery_photos(profile)
-    if not photos:
+    """Homepage preview: the default (first) album only."""
+    albums = gallery_albums(profile)
+    if not albums:
         return ""
     L = UI[lang]
-    return (f'<section id="gallery"><h2>{L["gallery"]}</h2>{photo_grid(photos, lang, 6)}'
+    return (f'<section id="gallery"><h2>{L["gallery"]}</h2>{photo_grid(albums[0]["photos"], lang, 6)}'
             f'<p class="more"><a href="{HOME[lang]}gallery/">{L["all_photos"]}</a></p></section>')
 
 
 def build_gallery(profile, lang):
-    photos = gallery_photos(profile)
-    if not photos:
+    albums = gallery_albums(profile)
+    if not albums:
         return
     L = UI[lang]
+    tabs = "".join(
+        f'<button class="chip" role="tab" data-album="{a["key"]}" aria-selected="{str(i == 0).lower()}">'
+        f'{e(t(a["title"], lang))} <span>{len(a["photos"])}</span></button>' for i, a in enumerate(albums))
+    grids = "\n".join(
+        photo_grid(a["photos"], lang, attrs=f' data-album="{a["key"]}" role="tabpanel"' + ("" if i == 0 else " hidden"))
+        for i, a in enumerate(albums))
     main = f"""<section class="first"><h1>{L["gallery"]}</h1>
 <p class="muted">{L["gallery_intro"]}</p>
-{photo_grid(photos, lang)}
+<div class="tools" role="tablist" id="albums">{tabs}</div>
+{grids}
 </section>"""
     out = ROOT / HOME[lang].strip("/") / "gallery" / "index.html"
     write(out, layout(profile, lang, f'{L["gallery"]} | {e(t(profile["name"], lang))}', L["gallery_intro"],
@@ -450,7 +497,7 @@ def main():
         build_home(profile, pubs, posts, lang)
         build_gallery(profile, lang)
     print(f"Xong: trang chủ EN (/) + VI (/vi/) + {len(posts)} bài trong ai-control/"
-          f" + {len(gallery_photos(profile))} ảnh trong gallery")
+          f" + {gallery_count(profile)} ảnh trong gallery")
 
 
 if __name__ == "__main__":

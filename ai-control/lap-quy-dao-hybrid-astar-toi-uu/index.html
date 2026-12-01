@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lập quỹ đạo cho robot di động – từ tìm kiếm Hybrid A* đến tối ưu hóa quỹ đạo khả thi động học | Sái Văn Cường</title>
+<meta name="description" content="Phân cấp bài toán lập quỹ đạo, vì sao A* trên lưới không đủ cho xe có ràng buộc phi holonom, cách Hybrid A* kết hợp tìm kiếm rời rạc với trạng thái liên tục, và cách làm mịn kết quả bằng tối ưu hóa quỹ đạo với CasADi.">
+<link rel="icon" type="image/png" href="/images/icon_hu47efca792e1e7000f9078d7b8f1dac48_31011_32x32_fill_lanczos_center_2.PNG">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]}};</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js" async></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+</head>
+<body>
+<div class="page">
+<aside class="side">
+  <a class="me" href="/vi/"><img src="/assets/img/avatar.jpg" alt="" width="72" height="72"><span>Sái Văn Cường</span></a>
+  <div class="lang" aria-label="Language"><a href="/" hreflang="en">EN</a> · <b>VI</b></div>
+  <nav aria-label="Main navigation"><ul>
+<li><a href="/vi/">Trang chủ</a></li>
+<li><a href="/vi/#publications">Công bố</a></li>
+<li><a href="/ai-control/" aria-current=page>AI &amp; Điều khiển</a></li>
+<li><a href="/ai-data-science/">AI &amp; Data Science</a></li>
+<li><a href="/vi/#research">Hướng nghiên cứu</a></li>
+<li><a href="/vi/gallery/">Hình ảnh</a></li>
+<li><a href="/vi/#cv">Lý lịch</a></li>
+<li><a href="/vi/#contact">Liên hệ</a></li>
+  </ul></nav>
+  <div class="follow"><span>Theo dõi</span><a href="https://scholar.google.com/citations?user=qhiD3RUAAAAJ&amp;hl=en">Google Scholar</a> <a href="https://orcid.org/0000-0003-0478-8838">ORCID</a> <a href="https://www.facebook.com/csdatascience">Facebook</a></div>
+</aside>
+<main class="main">
+<article class="article">
+<a class="back" href="/ai-control/">← AI &amp; Điều khiển</a>
+<h1>Lập quỹ đạo cho robot di động – từ tìm kiếm Hybrid A* đến tối ưu hóa quỹ đạo khả thi động học</h1>
+<div class="meta">Sái Văn Cường · 03/10/2026 · 9 phút đọc <span class="tag">Motion planning</span><span class="tag">Hybrid A*</span><span class="tag">Trajectory optimization</span><span class="tag">CasADi</span><span class="tag">Nav2</span></div>
+<p>Bộ định vị trả lời câu hỏi "robot đang ở đâu"; bộ lập quỹ đạo trả lời "robot nên đi thế nào". Với robot di động có ràng buộc động học – xe Ackermann, xe kéo, robot vi sai có giới hạn gia tốc – câu trả lời không chỉ là một đường tránh vật cản mà là một <strong>quỹ đạo</strong>: hàm của thời gian, khả thi về động học, thỏa các giới hạn vận tốc, gia tốc, góc lái, và tối ưu theo một tiêu chí nào đó. Bài này đi từ tìm kiếm đồ thị đến tối ưu hóa liên tục, theo đúng cách hai họ phương pháp này được kết hợp trong các hệ thống thực tế.</p>
+<h2 id="1-phân-cấp-bài-toán">1. Phân cấp bài toán</h2>
+<p>Hầu hết các ngăn xếp dẫn đường chia bài toán thành ba tầng:</p>
+<ol>
+<li><strong>Lập đường toàn cục</strong> trên bản đồ (hàng trăm mét), tần số thấp, chấp nhận mô hình đơn giản.</li>
+<li><strong>Lập quỹ đạo cục bộ</strong> trong cửa sổ vài chục mét quanh robot, tần số 5–20 Hz, dùng mô hình động học đầy đủ và vật cản động.</li>
+<li><strong>Điều khiển bám</strong> quỹ đạo, tần số 20–100 Hz – chủ đề của bài sau.</li>
+</ol>
+<p>Ranh giới giữa các tầng không cứng: MPC có thể vừa lập quỹ đạo cục bộ vừa điều khiển. Nhưng việc phân tầng giúp mỗi bài toán con đủ nhỏ để giải trong thời gian thực.</p>
+<h2 id="2-vì-sao-a-trên-lưới-chưa-đủ">2. Vì sao A* trên lưới chưa đủ</h2>
+<p>A<em> tìm đường ngắn nhất trên đồ thị với hàm ưu tiên $f(n) = g(n) + h(n)$, trong đó $g$ là chi phí đã đi và $h$ là ước lượng chi phí còn lại. Nếu $h$ </em><em>chấp nhận được</em><em> (không bao giờ ước lượng quá), A</em> trả về đường tối ưu. Trên lưới 8 hướng, đường tìm được gồm các đoạn thẳng nối tâm ô với góc gấp 45°. Xe Ackermann với bán kính quay tối thiểu $R_{\min}$ không thể đi theo đường như vậy, và việc "làm mịn" hậu kỳ không đảm bảo kết quả còn tránh được vật cản.</p>
+<h2 id="3-hybrid-a">3. Hybrid A*</h2>
+<p>Hybrid A<em> (Dolgov và cộng sự, 2010), dùng trên xe tự hành Junior của Stanford tại DARPA Urban Challenge, giải quyết vấn đề này bằng ý tưởng: </em><em>tìm kiếm trên lưới rời rạc nhưng lưu trạng thái liên tục</em>*.</p>
+<ul>
+<li>Không gian trạng thái là $(x, y, \theta)$, được rời rạc hóa thành ô 3 chiều chỉ để <strong>cắt tỉa</strong>: mỗi ô giữ tối đa một nút.</li>
+<li>Mỗi nút được mở rộng bằng các <strong>nguyên thủy chuyển động</strong> tích phân từ mô hình xe đạp, ví dụ góc lái $\delta \in \{-\delta_{\max}, 0, \delta_{\max}\}$, đi tiến và lùi, trên một cung dài cố định. Nút con lưu tọa độ <strong>liên tục</strong> chính xác, nên đường tìm được luôn khả thi về động học.</li>
+<li>Hàm heuristic là cực đại của hai heuristic chấp nhận được: (i) độ dài đường <strong>Reeds–Shepp</strong> tới đích bỏ qua vật cản – nắm được ràng buộc phi holonom; (ii) khoảng cách 2D trên bản đồ vật cản tính bằng Dijkstra ngược từ đích – nắm được ngõ cụt và hành lang.</li>
+<li><strong>Mở rộng giải tích:</strong> định kỳ thử nối thẳng nút hiện tại tới đích bằng đường Reeds–Shepp; nếu đường này không va chạm thì dừng tìm kiếm sớm. Kỹ thuật này tăng tốc rõ rệt ở giai đoạn cuối khi cần vào đúng tư thế đích, như khi đỗ xe.</li>
+</ul>
+<p>Mô hình xe đạp động học dùng để sinh nguyên thủy là</p>
+<p>$$
+\dot x = v\cos\theta,\qquad \dot y = v\sin\theta,\qquad \dot\theta = \frac{v}{L}\tan\delta ,
+$$</p>
+<p>với $L$ là chiều dài cơ sở. Đổi lại tính khả thi, Hybrid A<em> mất tính đầy đủ và tối ưu tuyệt đối: hai trạng thái liên tục khác nhau rơi vào cùng ô thì một trong hai bị bỏ. Trong thực tế, đường tìm được gần tối ưu và đủ tốt để làm </em><em>khởi tạo</em>* cho bước tối ưu hóa.</p>
+<p>Trên ROS 2, Nav2 cung cấp <code>nav2_smac_planner</code> với ba biến thể: 2D A<em>, Hybrid A</em> (mô hình Dubins hoặc Reeds–Shepp) và State Lattice. Đây là lựa chọn mặc định hợp lý cho xe Ackermann hoặc xe có kích thước lớn so với hành lang.</p>
+<h2 id="4-tối-ưu-hóa-quỹ-đạo">4. Tối ưu hóa quỹ đạo</h2>
+<p>Đường do tìm kiếm sinh ra vẫn có độ cong thay đổi đột ngột tại chỗ nối các nguyên thủy và chưa có tham số hóa thời gian. Bước tiếp theo là giải một <strong>bài toán điều khiển tối ưu</strong> (OCP):</p>
+<p>$$
+\begin{aligned}
+\min_{\mathbf{x}(\cdot),\,\mathbf{u}(\cdot),\,T}\quad &amp; \int_0^T \left( \mathbf{u}^\top R\,\mathbf{u} + w_T \right) dt \\
+\text{s.t.}\quad &amp; \dot{\mathbf{x}} = f(\mathbf{x}, \mathbf{u}),\quad \mathbf{x}(0) = \mathbf{x}_0,\quad \mathbf{x}(T) = \mathbf{x}_f,\\
+&amp; \mathbf{u}_{\min} \le \mathbf{u} \le \mathbf{u}_{\max},\quad g(\mathbf{x}) \ge 0 \ \text{(tránh va chạm)} .
+\end{aligned}
+$$</p>
+<p>Hàm mục tiêu cân bằng giữa độ êm (năng lượng điều khiển) và thời gian. Phương pháp <strong>trực tiếp</strong> rời rạc hóa OCP thành bài toán quy hoạch phi tuyến (NLP): <em>bắn đa điểm</em> (multiple shooting) coi trạng thái tại mỗi nút là biến và ép liên tục bằng ràng buộc tích phân, <em>phối hợp</em> (collocation) xấp xỉ quỹ đạo bằng đa thức trên mỗi đoạn. Bài toán NLP được giải bằng IPOPT (phương pháp điểm trong).</p>
+<p>Ràng buộc va chạm là phần khó vì nó không lồi. Cách thực dụng: biểu diễn xe bằng vài đường tròn phủ thân xe, và yêu cầu khoảng cách từ tâm mỗi đường tròn tới vật cản lớn hơn bán kính. Với vật cản đa giác, OBCA (Zhang, Liniger, Borrelli 2021) dùng đối ngẫu để viết ràng buộc khoảng cách giữa hai tập lồi dưới dạng trơn. <strong>Khởi tạo bằng nghiệm Hybrid A</strong>* gần như bắt buộc: bộ giải cục bộ như IPOPT sẽ hội tụ về nghiệm tối ưu cục bộ gần với điểm khởi đầu, và đường khả thi từ tìm kiếm đảm bảo đó là một nghiệm "đúng phía" của các vật cản.</p>
+<h3 id="ví-dụ-với-casadi">Ví dụ với CasADi</h3>
+<p>Đoạn mã dưới đây giải bài toán chuyển xe từ một tư thế tới tư thế khác với thời gian tự do, tránh một vật cản tròn, bằng bắn đa điểm với tích phân RK4:</p>
+<pre><code class="language-python">import casadi as ca
+import numpy as np
+
+L, N = 2.7, 60                       # wheelbase [m], number of intervals
+opti = ca.Opti()
+X = opti.variable(4, N + 1)          # x, y, theta, v
+U = opti.variable(2, N)              # acceleration, steering angle
+T = opti.variable()                  # free final time
+dt = T / N
+
+def f(x, u):
+    return ca.vertcat(x[3]*ca.cos(x[2]), x[3]*ca.sin(x[2]),
+                      x[3]/L*ca.tan(u[1]), u[0])
+
+for k in range(N):                   # RK4 multiple shooting
+    k1 = f(X[:, k], U[:, k]); k2 = f(X[:, k] + dt/2*k1, U[:, k])
+    k3 = f(X[:, k] + dt/2*k2, U[:, k]); k4 = f(X[:, k] + dt*k3, U[:, k])
+    opti.subject_to(X[:, k+1] == X[:, k] + dt/6*(k1 + 2*k2 + 2*k3 + k4))
+
+obs, r_safe = np.array([10.0, 1.0]), 2.5
+for k in range(N + 1):               # stay outside the obstacle disc
+    opti.subject_to(ca.sumsqr(X[:2, k] - obs) &gt;= r_safe**2)
+
+opti.subject_to(X[:, 0] == [0, 0, 0, 0])
+opti.subject_to(X[:, N] == [20, 3, 0, 0])
+opti.subject_to(opti.bounded(-3, U[0, :], 2))        # m/s^2
+opti.subject_to(opti.bounded(-0.5, U[1, :], 0.5))    # rad
+opti.subject_to(opti.bounded(-1, X[3, :], 10))       # m/s
+opti.subject_to(opti.bounded(1, T, 60))
+
+opti.minimize(T + 0.1*ca.sumsqr(U[0, :]) + 5*ca.sumsqr(U[1, :]))
+
+# Initial guess on the correct side of the obstacle (in practice: the Hybrid A* path).
+# A straight line through the obstacle would start the solver in an infeasible region.
+s = np.linspace(0, 1, N + 1)
+x_init, y_init = 20*s, 3*s + 3.5*np.sin(np.pi*s)
+opti.set_initial(X[0, :], x_init)
+opti.set_initial(X[1, :], y_init)
+opti.set_initial(X[2, :], np.arctan2(np.gradient(y_init), np.gradient(x_init)))
+opti.set_initial(X[3, :], 1.5)
+opti.set_initial(T, 15)
+opti.solver(&quot;ipopt&quot;)
+sol = opti.solve()
+</code></pre>
+<p>Nếu thay khởi tạo trên bằng một đường thẳng cắt qua vật cản, IPOPT thường dừng ở trạng thái <code>Restoration_Failed</code> – minh họa trực tiếp vai trò của khởi tạo đã nói ở trên. Trong ứng dụng thật, khởi tạo <code>X</code> bằng đường Hybrid A* đã tham số hóa thời gian, và thêm phạt đạo hàm góc lái để tránh đánh lái giật.</p>
+<h2 id="5-các-họ-phương-pháp-khác">5. Các họ phương pháp khác</h2>
+<ul>
+<li><strong>Lấy mẫu:</strong> RRT* (Karaman &amp; Frazzoli, 2011) tối ưu tiệm cận và mạnh trong không gian nhiều chiều như cánh tay robot, nhưng hội tụ chậm và quỹ đạo cần làm mịn.</li>
+<li><strong>Đa thức theo tính phẳng vi phân:</strong> với UAV nhiều cánh, quỹ đạo vị trí và góc yaw quyết định toàn bộ trạng thái và đầu vào. Quỹ đạo <em>minimum-snap</em> (Mellinger &amp; Kumar, 2011) dạng đa thức từng đoạn được tìm bằng một bài toán QP, rất nhanh.</li>
+<li><strong>Dải đàn hồi theo thời gian (TEB):</strong> Rösmann và cộng sự tối ưu hóa chuỗi tư thế kèm khoảng thời gian bằng bình phương tối thiểu thưa, phù hợp lập quỹ đạo cục bộ cho robot di động với vật cản động.</li>
+</ul>
+<h2 id="6-kiểm-chứng">6. Kiểm chứng</h2>
+<p>Trên Gazebo với Nav2, quy trình kiểm chứng nên đo các chỉ số định lượng thay vì chỉ quan sát: tỉ lệ thành công trên một tập kịch bản sinh ngẫu nhiên (vị trí vật cản, tư thế đích), thời gian tính toán ở phân vị 95%, khoảng cách nhỏ nhất tới vật cản, và độ giật (đạo hàm gia tốc) dọc quỹ đạo. Các kịch bản khó nên có: đỗ xe song song, hành lang chữ U hẹp hơn đường kính quay vòng (bắt buộc phải lùi), và vật cản xuất hiện đột ngột để kiểm tra khả năng lập lại quỹ đạo.</p>
+<h2 id="kết-luận">Kết luận</h2>
+<p>Tìm kiếm và tối ưu hóa bổ sung cho nhau: tìm kiếm có tính toàn cục và tìm ra lớp đồng luân đúng (đi bên trái hay bên phải vật cản), tối ưu hóa cho chất lượng cục bộ và tính khả thi động học chặt chẽ. Chuỗi "Hybrid A* → tối ưu hóa quỹ đạo khởi tạo nóng" là mẫu thiết kế đã được kiểm chứng trên nhiều hệ thống xe tự hành. Bài tiếp theo sẽ xét tầng cuối cùng: bám quỹ đạo bằng điều khiển dự báo mô hình phi tuyến.</p>
+<h2 id="tài-liệu-tham-khảo">Tài liệu tham khảo</h2>
+<ol>
+<li>P. E. Hart, N. J. Nilsson, B. Raphael. "A formal basis for the heuristic determination of minimum cost paths." <em>IEEE Trans. Systems Science and Cybernetics</em>, 4(2), 1968.</li>
+<li>D. Dolgov, S. Thrun, M. Montemerlo, J. Diebel. "Path planning for autonomous vehicles in unknown semi-structured environments." <em>IJRR</em>, 29(5), 2010.</li>
+<li>J. A. Reeds, L. A. Shepp. "Optimal paths for a car that goes both forwards and backwards." <em>Pacific Journal of Mathematics</em>, 145(2), 1990.</li>
+<li>S. Karaman, E. Frazzoli. "Sampling-based algorithms for optimal motion planning." <em>IJRR</em>, 30(7), 2011.</li>
+<li>D. Mellinger, V. Kumar. "Minimum snap trajectory generation and control for quadrotors." <em>IEEE ICRA</em>, 2011.</li>
+<li>C. Rösmann, F. Hoffmann, T. Bertram. "Integrated online trajectory planning and optimization in distinctive topologies." <em>Robotics and Autonomous Systems</em>, 88, 2017.</li>
+<li>X. Zhang, A. Liniger, F. Borrelli. "Optimization-based collision avoidance." <em>IEEE Trans. Control Systems Technology</em>, 29(3), 2021.</li>
+<li>J. A. E. Andersson và cộng sự. "CasADi: a software framework for nonlinear optimization and optimal control." <em>Mathematical Programming Computation</em>, 11, 2019.</li>
+<li>S. Macenski và cộng sự. "The Marathon 2: A navigation system." <em>IEEE/RSJ IROS</em>, 2020.</li>
+</ol>
+</article>
+<footer class="foot">© 2026 Sái Văn Cường · <a href="/ai-data-science/">Trang cũ: Khoa Học Dữ Liệu</a></footer>
+</main>
+</div>
+<script src="/assets/site.js" defer></script>
+</body>
+</html>

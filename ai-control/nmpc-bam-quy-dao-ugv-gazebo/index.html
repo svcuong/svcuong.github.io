@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Điều khiển dự báo mô hình phi tuyến (NMPC) bám quỹ đạo cho xe tự hành mặt đất và kiểm chứng trên ROS 2 – Gazebo | Sái Văn Cường</title>
+<meta name="description" content="Xây dựng NMPC bám quỹ đạo cho UGV từ mô hình động học, bàn về ổn định, thời gian thực (RTI, acados), bù trễ và hướng MPC học từ dữ liệu; kèm mã CasADi và kiến trúc nút điều khiển ROS 2 chạy với Gazebo.">
+<link rel="icon" type="image/png" href="/images/icon_hu47efca792e1e7000f9078d7b8f1dac48_31011_32x32_fill_lanczos_center_2.PNG">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]}};</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js" async></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+</head>
+<body>
+<div class="page">
+<aside class="side">
+  <a class="me" href="/vi/"><img src="/assets/img/avatar.jpg" alt="" width="72" height="72"><span>Sái Văn Cường</span></a>
+  <div class="lang" aria-label="Language"><a href="/" hreflang="en">EN</a> · <b>VI</b></div>
+  <nav aria-label="Main navigation"><ul>
+<li><a href="/vi/">Trang chủ</a></li>
+<li><a href="/vi/#publications">Công bố</a></li>
+<li><a href="/ai-control/" aria-current=page>AI &amp; Điều khiển</a></li>
+<li><a href="/ai-data-science/">AI &amp; Data Science</a></li>
+<li><a href="/vi/#research">Hướng nghiên cứu</a></li>
+<li><a href="/vi/gallery/">Hình ảnh</a></li>
+<li><a href="/vi/#cv">Lý lịch</a></li>
+<li><a href="/vi/#contact">Liên hệ</a></li>
+  </ul></nav>
+  <div class="follow"><span>Theo dõi</span><a href="https://scholar.google.com/citations?user=qhiD3RUAAAAJ&amp;hl=en">Google Scholar</a> <a href="https://orcid.org/0000-0003-0478-8838">ORCID</a> <a href="https://www.facebook.com/csdatascience">Facebook</a></div>
+</aside>
+<main class="main">
+<article class="article">
+<a class="back" href="/ai-control/">← AI &amp; Điều khiển</a>
+<h1>Điều khiển dự báo mô hình phi tuyến (NMPC) bám quỹ đạo cho xe tự hành mặt đất và kiểm chứng trên ROS 2 – Gazebo</h1>
+<div class="meta">Sái Văn Cường · 23/10/2026 · 9 phút đọc <span class="tag">MPC</span><span class="tag">Intelligent control</span><span class="tag">UGV</span><span class="tag">ROS 2</span><span class="tag">Gazebo</span></div>
+<p>Sau khi có quỹ đạo tham chiếu, robot cần một bộ điều khiển bám theo nó. Các bộ điều khiển hình học như Pure Pursuit hay Stanley đơn giản và bền, nhưng chúng không "nhìn trước" được khúc cua và không xử lý được ràng buộc một cách tường minh. <strong>Điều khiển dự báo mô hình</strong> (MPC) giải lặp lại một bài toán tối ưu trên cửa sổ thời gian hữu hạn, áp dụng đầu vào đầu tiên rồi dịch cửa sổ. Nhờ vậy MPC xử lý tự nhiên giới hạn góc lái, gia tốc, vận tốc, và cân bằng giữa sai số bám với độ êm. Bài này trình bày NMPC cho UGV từ mô hình đến triển khai trên ROS 2 và Gazebo.</p>
+<h2 id="1-mô-hình-dự-báo">1. Mô hình dự báo</h2>
+<p>Với vận tốc thấp và trung bình, <strong>mô hình xe đạp động học</strong> đủ chính xác cho xe Ackermann:</p>
+<p>$$
+\dot x = v\cos\theta,\quad \dot y = v\sin\theta,\quad \dot\theta = \frac{v}{L}\tan\delta,\quad \dot v = a .
+$$</p>
+<p>Kong và cộng sự (2015) so sánh mô hình động học với mô hình động lực học (có lốp) và chỉ ra rằng mô hình động học dùng được cho MPC khi gia tốc ngang còn nhỏ; ở gia tốc ngang lớn, lực lốp bão hòa và cần mô hình động lực học. Với robot vi sai, mô hình xe một bánh (unicycle) với đầu vào $(v, \omega)$ thay cho $(a, \delta)$.</p>
+<p>Trên nền đất mềm, bánh xe <strong>trượt</strong>: vận tốc thực khác vận tốc lệnh. Có thể mở rộng mô hình bằng các hệ số trượt $\dot x = (1-s)\,v\cos\theta$ và ước lượng $s$ trực tuyến, hoặc học phần dư như mục 5.</p>
+<h3 id="sai-số-trong-hệ-tọa-độ-frenet">Sai số trong hệ tọa độ Frenet</h3>
+<p>Bám quỹ đạo thường được biểu diễn trong hệ Frenet gắn với đường tham chiếu: $s$ là hoành độ cong dọc đường, $e_y$ là sai số ngang, $e_\theta = \theta - \theta_r(s)$ là sai số hướng. Với độ cong tham chiếu $\kappa(s)$:</p>
+<p>$$
+\dot s = \frac{v\cos e_\theta}{1 - \kappa e_y},\qquad \dot e_y = v\sin e_\theta,\qquad \dot e_\theta = \frac{v}{L}\tan\delta - \kappa\,\dot s .
+$$</p>
+<p>Biểu diễn này làm hàm mục tiêu đơn giản (phạt trực tiếp $e_y$, $e_\theta$) và tách được bài toán <em>theo dõi đường</em> (path following) khỏi <em>bám thời gian</em> (trajectory tracking).</p>
+<h2 id="2-bài-toán-nmpc">2. Bài toán NMPC</h2>
+<p>Tại mỗi chu kỳ, với trạng thái ước lượng $\hat{\mathbf{x}}$, ta giải</p>
+<p>$$
+\begin{aligned}
+\min_{\mathbf{u}_{0:N-1}}\quad &amp; \sum_{k=0}^{N-1} \left( \lVert \mathbf{x}_k - \mathbf{x}^{ref}_k \rVert_Q^2 + \lVert \mathbf{u}_k \rVert_R^2 + \lVert \Delta\mathbf{u}_k \rVert_{R_\Delta}^2 \right) + \lVert \mathbf{x}_N - \mathbf{x}^{ref}_N \rVert_{P}^2 \\
+\text{s.t.}\quad &amp; \mathbf{x}_0 = \hat{\mathbf{x}},\quad \mathbf{x}_{k+1} = f_d(\mathbf{x}_k, \mathbf{u}_k),\\
+&amp; \mathbf{u}_{\min} \le \mathbf{u}_k \le \mathbf{u}_{\max},\quad \lvert \Delta\delta_k \rvert \le \dot\delta_{\max}\Delta t .
+\end{aligned}
+$$</p>
+<p>Số hạng $\Delta\mathbf{u}$ phạt thay đổi đầu vào, đồng thời giới hạn tốc độ đánh lái – một ràng buộc vật lý của cơ cấu lái thường bị quên. Với đường cong gấp, nên thêm ràng buộc gia tốc ngang $v^2\kappa \le a_{y,\max}$ để MPC tự giảm tốc trước khúc cua.</p>
+<p><strong>Ổn định.</strong> Lý thuyết MPC (Rawlings, Mayne, Diehl 2017) đảm bảo ổn định khi chi phí cuối $P$ là hàm Lyapunov điều khiển và có tập cuối bất biến. Trong thực tế, chọn tầm dự báo đủ dài – bao trùm ít nhất một khúc cua điển hình ở vận tốc khai thác – và lấy $P$ từ nghiệm phương trình Riccati của hệ tuyến tính hóa quanh quỹ đạo thẳng là cách làm phổ biến và hiệu quả.</p>
+<h2 id="3-thời-gian-thực">3. Thời gian thực</h2>
+<p>Giải NLP đầy đủ đến hội tụ ở mỗi chu kỳ thường quá chậm cho 20–50 Hz trên máy tính nhúng. Các kỹ thuật chính:</p>
+<ul>
+<li><strong>Khởi tạo nóng:</strong> dùng nghiệm chu kỳ trước dịch đi một bước làm điểm khởi đầu.</li>
+<li><strong>Lặp thời gian thực (RTI)</strong> (Diehl và cộng sự, 2005): mỗi chu kỳ chỉ làm <strong>một</strong> bước SQP, chia thành pha chuẩn bị (tuyến tính hóa, có thể làm trước khi có phép đo mới) và pha phản hồi (giải QP rất nhanh khi phép đo đến). Do nghiệm thay đổi ít giữa hai chu kỳ, một bước SQP thường đủ.</li>
+<li><strong>Phần mềm chuyên dụng:</strong> acados (Verschueren và cộng sự, 2022) sinh mã C với bộ giải QP có cấu trúc (HPIPM), đạt chu kỳ dưới mili giây cho bài toán cỡ xe tự hành. CasADi phù hợp để thử nghiệm nhanh như trong bài này.</li>
+</ul>
+<p><strong>Bù trễ.</strong> Hệ thống thật có trễ: ước lượng trạng thái trễ vài chục mili giây, cơ cấu lái phản hồi chậm. Cách đơn giản và hiệu quả: trước khi giải, tích phân mô hình từ $\hat{\mathbf{x}}$ tới thời điểm lệnh sẽ có hiệu lực bằng chính các đầu vào đã gửi trước đó. Bỏ qua trễ là nguyên nhân phổ biến nhất khiến MPC dao động khi chuyển từ mô phỏng sang xe thật.</p>
+<h2 id="4-cài-đặt-với-casadi">4. Cài đặt với CasADi</h2>
+<p>Đoạn mã sau dựng NMPC cho robot vi sai (unicycle) bằng <code>casadi.Opti</code>, dùng lại một đối tượng bài toán và chỉ thay tham số mỗi chu kỳ:</p>
+<pre><code class="language-python">import casadi as ca
+import numpy as np
+
+class UnicycleNMPC:
+    def __init__(self, N=20, dt=0.1, v_max=1.5, w_max=1.5):
+        self.N, self.dt = N, dt
+        opti = ca.Opti()
+        X = opti.variable(3, N + 1)            # x, y, theta
+        U = opti.variable(2, N)                # v, omega
+        x0 = opti.parameter(3)
+        ref = opti.parameter(3, N + 1)
+        Q, R, Rd = np.diag([10, 10, 2]), np.diag([0.5, 0.5]), np.diag([1, 5])
+
+        cost = 0
+        for k in range(N):
+            v, w, th = U[0, k], U[1, k], X[2, k]
+            opti.subject_to(X[:, k+1] == X[:, k] + dt*ca.vertcat(v*ca.cos(th), v*ca.sin(th), w))
+            e = X[:, k] - ref[:, k]
+            e[2] = ca.atan2(ca.sin(e[2]), ca.cos(e[2]))      # wrap heading error
+            cost += ca.mtimes([e.T, Q, e]) + ca.mtimes([U[:, k].T, R, U[:, k]])
+            if k &gt; 0:
+                du = U[:, k] - U[:, k-1]
+                cost += ca.mtimes([du.T, Rd, du])
+        eN = X[:, N] - ref[:, N]
+        cost += 5 * ca.mtimes([eN.T, Q, eN])
+
+        opti.subject_to(X[:, 0] == x0)
+        opti.subject_to(opti.bounded(0, U[0, :], v_max))
+        opti.subject_to(opti.bounded(-w_max, U[1, :], w_max))
+        opti.minimize(cost)
+        opti.solver(&quot;ipopt&quot;, {&quot;print_time&quot;: False}, {&quot;print_level&quot;: 0, &quot;max_iter&quot;: 50})
+        self.opti, self.X, self.U, self.x0, self.ref = opti, X, U, x0, ref
+
+    def solve(self, x_hat, x_ref):
+        self.opti.set_value(self.x0, x_hat)
+        self.opti.set_value(self.ref, x_ref)
+        sol = self.opti.solve()
+        u, Xs = sol.value(self.U), sol.value(self.X)
+        # warm start next call with the shifted solution
+        self.opti.set_initial(self.U, np.hstack([u[:, 1:], u[:, -1:]]))
+        self.opti.set_initial(self.X, np.hstack([Xs[:, 1:], Xs[:, -1:]]))
+        return u[:, 0]
+</code></pre>
+<h2 id="5-từ-mpc-đến-mpc-học-từ-dữ-liệu">5. Từ MPC đến MPC học từ dữ liệu</h2>
+<p>Hiệu năng của MPC bị giới hạn bởi độ chính xác của mô hình. <strong>MPC dựa trên học</strong> (Hewing và cộng sự, 2020) giữ mô hình vật lý làm khung và học phần dư $\mathbf{x}_{k+1} = f_d(\mathbf{x}_k, \mathbf{u}_k) + g_\phi(\mathbf{x}_k, \mathbf{u}_k)$ từ dữ liệu vận hành, ví dụ bằng quá trình Gauss (GP) – cho cả giá trị trung bình lẫn độ bất định – hoặc mạng nơ-ron nhỏ. Độ bất định của GP có thể đưa vào ràng buộc dưới dạng <em>ràng buộc cơ hội</em>, giúp bộ điều khiển thận trọng hơn ở vùng trạng thái ít dữ liệu. Đây là hướng kết hợp tự nhiên giữa lý thuyết điều khiển và học máy: học chỉ phần mô hình còn thiếu, còn cấu trúc tối ưu và ràng buộc vẫn do MPC đảm bảo.</p>
+<h2 id="6-kiểm-chứng-trên-ros-2-và-gazebo">6. Kiểm chứng trên ROS 2 và Gazebo</h2>
+<p>Kiến trúc tối thiểu gồm: Gazebo mô phỏng xe với plugin <code>DiffDrive</code> (hoặc <code>AckermannSteering</code>) nhận <code>cmd_vel</code> và xuất odometry; <code>ros_gz_bridge</code> chuyển các chủ đề sang ROS 2; một nút EKF (bài đầu tiên) xuất trạng thái ước lượng; và nút NMPC chạy theo bộ định thời 10–20 Hz:</p>
+<pre><code class="language-python">import rclpy
+from rclpy.node import Node
+from nav_msgs.msg import Odometry, Path
+from geometry_msgs.msg import Twist
+
+class NMPCNode(Node):
+    def __init__(self):
+        super().__init__(&quot;nmpc_tracker&quot;)
+        self.ctrl = UnicycleNMPC(N=20, dt=0.1)
+        self.x_hat, self.path = None, None
+        self.create_subscription(Odometry, &quot;/odometry/filtered&quot;, self.on_odom, 10)
+        self.create_subscription(Path, &quot;/plan&quot;, self.on_path, 10)
+        self.pub = self.create_publisher(Twist, &quot;/cmd_vel&quot;, 10)
+        self.create_timer(0.1, self.step)
+
+    def step(self):
+        if self.x_hat is None or self.path is None:
+            return
+        x_ref = self.reference_window()       # (3, N+1) from the nearest path point
+        v, w = self.ctrl.solve(self.x_hat, x_ref)
+        cmd = Twist(); cmd.linear.x, cmd.angular.z = float(v), float(w)
+        self.pub.publish(cmd)
+    # on_odom / on_path / reference_window omitted for brevity
+</code></pre>
+<p>Nên đánh giá bằng các chỉ số định lượng trên cùng một tập quỹ đạo: RMSE và cực đại của sai số ngang, thời gian giải ở phân vị 95% và 99% (không phải trung bình – MPC thất bại ở các chu kỳ chậm nhất), số lần vi phạm ràng buộc, và năng lượng điều khiển. So sánh với Pure Pursuit làm đường cơ sở, và <strong>thêm trễ nhân tạo</strong> vào vòng điều khiển để kiểm tra khâu bù trễ trước khi lên xe thật. Gazebo cho phép thay đổi hệ số ma sát bề mặt để tái hiện hiện tượng trượt – một phép thử tốt cho mô hình trượt hoặc phần dư học được.</p>
+<h2 id="kết-luận">Kết luận</h2>
+<p>NMPC mang lại cho UGV khả năng nhìn trước và tôn trọng ràng buộc, nhưng hiệu quả thực tế phụ thuộc vào ba yếu tố ngoài bản thân công thức tối ưu: mô hình đủ đúng ở chế độ vận hành, khả năng giải trong thời gian thực, và xử lý trễ. Học máy bổ sung phần mô hình còn thiếu mà không phá vỡ cấu trúc an toàn của MPC. Ở bài tiếp theo, tôi sẽ đi xa hơn: học trực tiếp chính sách điều khiển bằng học tăng cường trong MuJoCo.</p>
+<h2 id="tài-liệu-tham-khảo">Tài liệu tham khảo</h2>
+<ol>
+<li>J. B. Rawlings, D. Q. Mayne, M. M. Diehl. <em>Model Predictive Control: Theory, Computation, and Design</em>, 2nd ed. Nob Hill, 2017.</li>
+<li>J. Kong, M. Pfeiffer, G. Schildbach, F. Borrelli. "Kinematic and dynamic vehicle models for autonomous driving control design." <em>IEEE Intelligent Vehicles Symposium</em>, 2015.</li>
+<li>M. Diehl, H. G. Bock, J. P. Schlöder. "A real-time iteration scheme for nonlinear optimization in optimal feedback control." <em>SIAM J. Control and Optimization</em>, 43(5), 2005.</li>
+<li>R. Verschueren và cộng sự. "acados – a modular open-source framework for fast embedded optimal control." <em>Mathematical Programming Computation</em>, 14, 2022.</li>
+<li>L. Hewing, K. P. Wabersich, M. Menner, M. N. Zeilinger. "Learning-based model predictive control: Toward safe learning in control." <em>Annual Review of Control, Robotics, and Autonomous Systems</em>, 3, 2020.</li>
+<li>S. Thrun và cộng sự. "Stanley: The robot that won the DARPA Grand Challenge." <em>Journal of Field Robotics</em>, 23(9), 2006.</li>
+<li>R. C. Coulter. "Implementation of the Pure Pursuit path tracking algorithm." Carnegie Mellon University, CMU-RI-TR-92-01, 1992.</li>
+</ol>
+</article>
+<footer class="foot">© 2026 Sái Văn Cường · <a href="/ai-data-science/">Trang cũ: Khoa Học Dữ Liệu</a></footer>
+</main>
+</div>
+<script src="/assets/site.js" defer></script>
+</body>
+</html>
