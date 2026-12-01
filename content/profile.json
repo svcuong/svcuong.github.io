@@ -1,0 +1,66 @@
+{
+  "name": "Sái Văn Cường",
+  "name_alt": {"en": "Cuong Sai, Ph.D.", "vi": "TS. Sái Văn Cường (Cuong Sai)"},
+  "title": {
+    "en": "Researcher, Academy of Military Science and Technology (AMST)",
+    "vi": "Nghiên cứu viên, Viện Khoa học và Công nghệ Quân sự"
+  },
+  "photo": "/assets/img/avatar.jpg",
+  "gallery": {
+    "folder": "about-me/gallery/gallery",
+    "exclude": [],
+    "captions": {}
+  },
+  "email": "svcuonghvktqs@gmail.com",
+  "links": [
+    {"label": "Google Scholar", "url": "https://scholar.google.com/citations?user=qhiD3RUAAAAJ&hl=en"},
+    {"label": "ORCID", "url": "https://orcid.org/0000-0003-0478-8838"},
+    {"label": "Facebook", "url": "https://www.facebook.com/csdatascience"}
+  ],
+
+  "bio": [
+    {
+      "en": "I am currently working at the Military Science and Technology Institute, with research interests in artificial intelligence, intelligent control, robotics, and autonomous systems. My previous research focused on applying artificial intelligence, machine learning, and deep learning to intelligent decision-making in engineering systems, particularly cyber-physical systems, with an emphasis on data analysis, system behavior modeling, and enhancing system monitoring, prediction, and adaptability. This was also the subject of my doctoral dissertation in the Russian Federation.",
+      "vi": "Tôi hiện công tác tại Viện Khoa học và Công nghệ Quân sự, với hướng nghiên cứu tập trung vào trí tuệ nhân tạo, kỹ thuật điều khiển thông minh, robot và phương tiện tự hành. Hướng nghiên cứu trước đây của tôi tập trung vào ứng dụng trí tuệ nhân tạo, học máy và học sâu trong hỗ trợ ra quyết định thông minh cho các hệ thống kỹ thuật, đặc biệt là hệ thống vật lý – số (Cyber-Physical Systems), với trọng tâm là phân tích dữ liệu, mô hình hóa hành vi hệ thống và nâng cao khả năng giám sát, dự báo và thích ứng. Đây cũng là lĩnh vực nghiên cứu trong luận án tiến sĩ của tôi tại Liên bang Nga."
+    },
+    {
+      "en": "In addition to my research activities, I am involved in academic training, teaching, and supervising doctoral candidates in Control Engineering and Automation.",
+      "vi": "Bên cạnh hoạt động nghiên cứu, tôi tham gia đào tạo, giảng dạy và hướng dẫn nghiên cứu sinh trong lĩnh vực Kỹ thuật điều khiển và Tự động hóa."
+    }
+  ],
+
+  "news": [],
+
+  "research": [
+    {"title": {"en": "Intelligent control", "vi": "Điều khiển thông minh"},
+     "text": {"en": "Adaptive, learning-based and reinforcement-learning control for robots and engineering systems operating under uncertainty.",
+              "vi": "Điều khiển thích nghi, điều khiển dựa trên học máy và học tăng cường cho robot và các hệ thống kỹ thuật làm việc trong điều kiện bất định."}},
+    {"title": {"en": "AI in control and automation", "vi": "AI trong điều khiển và tự động hóa"},
+     "text": {"en": "Combining machine learning and deep learning with control theory: data-driven modelling, system identification and controller design.",
+              "vi": "Kết hợp học máy, học sâu với lý thuyết điều khiển: mô hình hóa dựa trên dữ liệu, nhận dạng hệ thống và tổng hợp bộ điều khiển."}},
+    {"title": {"en": "Multi-sensor localisation and navigation", "vi": "Định vị, dẫn đường đa cảm biến"},
+     "text": {"en": "Fusing GNSS, IMU, odometry and vision with Kalman filtering and learned models for robust localisation and navigation.",
+              "vi": "Hợp nhất GNSS, IMU, odometry và thị giác bằng các bộ lọc Kalman kết hợp mô hình học máy để định vị và dẫn đường bền vững."}},
+    {"title": {"en": "Robotics and autonomous systems", "vi": "Robot và phương tiện tự hành"},
+     "text": {"en": "Environmental perception, object tracking, motion planning and control for autonomous robots and unmanned vehicles.",
+              "vi": "Nhận thức môi trường, bám đối tượng, lập kế hoạch chuyển động và điều khiển robot, phương tiện không người lái."}},
+    {"title": {"en": "Intelligent decision support", "vi": "Hỗ trợ ra quyết định thông minh"},
+     "text": {"en": "Monitoring, failure prediction and predictive maintenance for complex technical and cyber-physical systems.",
+              "vi": "Giám sát, dự báo hỏng hóc và bảo trì dự đoán cho các hệ thống kỹ thuật phức tạp và hệ thống vật lý – số."}},
+    {"title": {"en": "Data analytics and machine learning", "vi": "Phân tích dữ liệu và học máy"},
+     "text": {"en": "Time-series forecasting, system behaviour modelling and deep learning on engineering and sensor data.",
+              "vi": "Dự báo chuỗi thời gian, mô hình hóa hành vi hệ thống và học sâu trên dữ liệu kỹ thuật, dữ liệu cảm biến."}}
+  ],
+
+  "cv": [
+    {"heading": {"en": "Education", "vi": "Học vấn"}, "items": [
+      {"en": "Undergraduate: Aviation electrical systems and flight-navigation complexes, Russian Federation, 2016",
+       "vi": "Đại học: Chuyên ngành Các hệ thống điện hàng không và tổ hợp lái dẫn đường, Liên bang Nga, 2016"},
+      {"en": "Ph.D.: System analysis, control and information processing, Russian Federation, 2020",
+       "vi": "Tiến sĩ: Phân tích hệ thống, điều khiển và xử lý thông tin, Liên bang Nga, 2020"}
+    ]},
+    {"heading": {"en": "Teaching", "vi": "Giảng dạy"}, "items": [
+      {"en": "Teaching and supervising doctoral candidates in Control Engineering and Automation", "vi": "Giảng dạy và hướng dẫn nghiên cứu sinh ngành Kỹ thuật điều khiển và Tự động hóa"}
+    ]}
+  ]
+}
