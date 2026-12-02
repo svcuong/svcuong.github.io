@@ -1,11 +1,11 @@
 {
   "scholar_url": "https://scholar.google.com/citations?user=qhiD3RUAAAAJ&hl=en",
   "_note": "Số liệu lấy từ Google Scholar. Bài trùng trên Scholar được gộp, cộng dồn trích dẫn. type: journal | conference | chapter | other. lang: en | ru | vi",
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "citations": 253,
   "h_index": 8,
   "i10_index": 7,
-  "citations_per_year": {"2018": 2, "2019": 9, "2020": 22, "2021": 13, "2022": 27, "2023": 24, "2024": 43, "2025": 42, "2026": 34},
+  "citations_per_year": {"2017": 2, "2018": 0, "2019": 9, "2020": 22, "2021": 13, "2022": 27, "2023": 24, "2024": 43, "2025": 42, "2026": 34},
   "items": [
     {"year": 2026, "title": "Phương pháp hỗ trợ ra quyết định thông minh trong tự động hoá công nghiệp dựa trên thuật toán học sâu lai hai tầng", "authors": "Nguyễn Văn Đức, Sái Văn Cường", "venue": "TNU Journal of Science and Technology 231(02/S), 287–294", "type": "journal", "lang": "vi", "cites": 0, "scholar_ids": ["hC7cP41nSMkC"]},
     {"year": 2024, "title": "Phương pháp phát hiện đối tượng trong hệ thống nhúng phục vụ bài toán điều khiển robot bám đối tượng thời gian thực", "authors": "Sái Văn Cường, Bùi Thị Duyên, Nguyễn Văn Đức", "venue": "Hanoi University of Industry", "type": "conference", "lang": "vi", "cites": 0, "scholar_ids": ["qUcmZB5y_30C"]},
