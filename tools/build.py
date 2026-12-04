@@ -146,7 +146,7 @@ def layout(profile, lang, title, description, active, main, extra_head="", switc
 </aside>
 <main class="main">
 {main}
-<footer class="foot"><img src="/images/favicon-32.png?v=2" alt="" width="20" height="20">© {year} {name} · <a href="/ai-data-science/">{L["old_site"]}</a></footer>
+<footer class="foot">© {year} {name} · <a href="/ai-data-science/">{L["old_site"]}</a></footer>
 </main>
 </div>
 <script src="/assets/site.js" defer></script>
