@@ -42,7 +42,7 @@
 <p>So với Gazebo, hai công cụ phục vụ hai mục đích khác nhau. <strong>Gazebo</strong> mạnh về <em>tích hợp hệ thống</em>: cảm biến (LiDAR, camera, GNSS), cầu nối ROS 2, kiểm tra toàn bộ ngăn xếp phần mềm như ở các bài trước. <strong>MuJoCo</strong> mạnh về <em>động lực học tiếp xúc chính xác và tốc độ</em>, điều RL cần nhất. Quy trình hợp lý là huấn luyện chính sách trong MuJoCo, rồi kiểm chứng chính sách đó trong ngăn xếp ROS 2 trên Gazebo trước khi lên robot thật.</p>
 <h2 id="2-mô-hình-mjcf">2. Mô hình MJCF</h2>
 <p>Robot được mô tả bằng file MJCF (XML). Ví dụ một robot vi sai hai bánh với bánh tự lựa không ma sát:</p>
-<pre><code class="language-xml">&lt;mujoco model=&quot;diffdrive&quot;&gt;
+<pre><code class="xml">&lt;mujoco model=&quot;diffdrive&quot;&gt;
   &lt;option timestep=&quot;0.002&quot; integrator=&quot;implicitfast&quot;/&gt;
   &lt;worldbody&gt;
     &lt;light pos=&quot;0 0 3&quot;/&gt;
@@ -67,8 +67,9 @@
   &lt;/actuator&gt;
 &lt;/mujoco&gt;
 </code></pre>
+
 <p>Bộ chấp hành <code>velocity</code> mô phỏng vòng điều khiển vận tốc trong động cơ với độ lợi <code>kv</code> – một chi tiết quan trọng cho sim-to-real ở mục 5. Mô phỏng bằng các hàm Python chính thức:</p>
-<pre><code class="language-python">import mujoco
+<pre><code class="python">import mujoco
 m = mujoco.MjModel.from_xml_path(&quot;diffdrive.xml&quot;)
 d = mujoco.MjData(m)
 d.ctrl[:] = [5.0, 6.0]            # wheel speed commands [rad/s]
@@ -76,6 +77,7 @@ for _ in range(500):              # 1 s of simulation
     mujoco.mj_step(m, d)
 print(d.qpos[:3])                 # chassis position from the free joint
 </code></pre>
+
 <h2 id="3-đặt-bài-toán-thành-mdp">3. Đặt bài toán thành MDP</h2>
 <p>Bài toán điều khiển trở thành quá trình quyết định Markov với mục tiêu cực đại hóa tổng phần thưởng chiết khấu $J(\pi) = \mathbb{E}_\pi\!\left[\sum_t \gamma^t r_t\right]$. Ba lựa chọn thiết kế quyết định thành bại – nhiều hơn cả lựa chọn thuật toán:</p>
 <p><strong>Quan sát.</strong> Chỉ dùng những gì robot thật đo được, biểu diễn trong <strong>hệ tọa độ thân xe</strong> để chính sách bất biến với vị trí tuyệt đối: ví dụ vị trí đích tương đối, $\sin$ và $\cos$ của sai số hướng thay vì góc thô (tránh gián đoạn tại $\pm\pi$), vận tốc ước lượng và hành động ở bước trước. Chuẩn hóa từng thành phần về cùng cỡ độ lớn.</p>
@@ -93,7 +95,7 @@ $$</p>
 <p>với lợi thế $\hat A_t$ ước lượng bằng GAE. PPO ổn định, ít nhạy với siêu tham số và tận dụng tốt mô phỏng song song quy mô lớn – lựa chọn mặc định khi mô phỏng rẻ.</p>
 <p><strong>SAC</strong> (Haarnoja và cộng sự, 2018) là thuật toán <em>off-policy</em> cực đại hóa phần thưởng cộng entropy của chính sách. Nhờ bộ đệm kinh nghiệm, SAC hiệu quả mẫu hơn đáng kể – lựa chọn tốt khi mô phỏng đắt hoặc khi muốn tinh chỉnh tiếp trên robot thật.</p>
 <p>Với Gymnasium và Stable-Baselines3, khung huấn luyện chỉ vài dòng:</p>
-<pre><code class="language-python">import numpy as np
+<pre><code class="python">import numpy as np
 import gymnasium as gym
 from gymnasium import spaces
 from stable_baselines3 import PPO
@@ -113,6 +115,7 @@ env = make_vec_env(GoToGoalEnv, n_envs=16)
 model = PPO(&quot;MlpPolicy&quot;, env, n_steps=1024, batch_size=4096, gamma=0.99, verbose=1)
 model.learn(total_timesteps=5_000_000)
 </code></pre>
+
 <h2 id="5-thu-hẹp-khoảng-cách-sim-to-real">5. Thu hẹp khoảng cách sim-to-real</h2>
 <p>Một chính sách đạt điểm cao trong mô phỏng có thể thất bại hoàn toàn trên robot thật vì nó khai thác những chi tiết mô phỏng không đúng với thực tế. Các kỹ thuật chính:</p>
 <ul>

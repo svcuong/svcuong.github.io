@@ -33,6 +33,15 @@ try:
 except ImportError:
     sys.exit("Thiếu thư viện: chạy  pip install markdown")
 
+
+def _slugify_fallback(value, separator):
+    """Same as slugify_unicode in Markdown >= 3.2 (older versions lack it)."""
+    value = re.sub(r"[^\w\s-]", "", value).strip().lower()
+    return re.sub(r"[{}\s]+".format(separator), separator, value)
+
+
+_slugify_unicode = getattr(markdown.extensions.toc, "slugify_unicode", _slugify_fallback)
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 OUT_BLOG = ROOT / "ai-control"
@@ -303,7 +312,7 @@ def render_md(text):
         parts[i] = MATH_RE.sub(keep, parts[i])
     out = markdown.markdown("".join(parts),
                             extensions=["fenced_code", "tables", "footnotes", "attr_list", "toc", "sane_lists"],
-                            extension_configs={"toc": {"slugify": markdown.extensions.toc.slugify_unicode}},
+                            extension_configs={"toc": {"slugify": _slugify_unicode}},
                             output_format="html5")
     out = re.sub(r"\x00M(\d+)\x00", lambda m: e(stash[int(m.group(1))], quote=False), out)
     return re.sub(r'(src|href)="images/', r'\1="/ai-control/images/', out)
@@ -329,7 +338,7 @@ def load_posts():
         if meta.get("draft", "").lower() == "true":
             print(f"  bỏ qua (draft): {path.name}")
             continue
-        meta.update(date=dt.date.fromisoformat(m.group(1)), slug=m.group(2), url=f"/ai-control/{m.group(2)}/",
+        meta.update(date=dt.datetime.strptime(m.group(1), "%Y-%m-%d").date(), slug=m.group(2), url=f"/ai-control/{m.group(2)}/",
                     lang="en" if meta.get("lang", "vi").lower().startswith("en") else "vi",
                     tags=[x.strip() for x in meta.get("tags", "").split(",") if x.strip()],
                     body=render_md(text))
@@ -485,7 +494,8 @@ def build_gallery(profile, lang):
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:  # write_text(newline=) needs 3.10+
+        f.write(text)
 
 
 def main():
@@ -501,5 +511,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stdout, "reconfigure"):  # Python 3.7+
+        sys.stdout.reconfigure(encoding="utf-8")
+    else:  # Python 3.6 (e.g. old Anaconda base)
+        import io
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
     main()

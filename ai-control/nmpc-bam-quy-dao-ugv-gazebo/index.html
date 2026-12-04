@@ -71,7 +71,7 @@ $$</p>
 <p><strong>Bù trễ.</strong> Hệ thống thật có trễ: ước lượng trạng thái trễ vài chục mili giây, cơ cấu lái phản hồi chậm. Cách đơn giản và hiệu quả: trước khi giải, tích phân mô hình từ $\hat{\mathbf{x}}$ tới thời điểm lệnh sẽ có hiệu lực bằng chính các đầu vào đã gửi trước đó. Bỏ qua trễ là nguyên nhân phổ biến nhất khiến MPC dao động khi chuyển từ mô phỏng sang xe thật.</p>
 <h2 id="4-cài-đặt-với-casadi">4. Cài đặt với CasADi</h2>
 <p>Đoạn mã sau dựng NMPC cho robot vi sai (unicycle) bằng <code>casadi.Opti</code>, dùng lại một đối tượng bài toán và chỉ thay tham số mỗi chu kỳ:</p>
-<pre><code class="language-python">import casadi as ca
+<pre><code class="python">import casadi as ca
 import numpy as np
 
 class UnicycleNMPC:
@@ -114,11 +114,12 @@ class UnicycleNMPC:
         self.opti.set_initial(self.X, np.hstack([Xs[:, 1:], Xs[:, -1:]]))
         return u[:, 0]
 </code></pre>
+
 <h2 id="5-từ-mpc-đến-mpc-học-từ-dữ-liệu">5. Từ MPC đến MPC học từ dữ liệu</h2>
 <p>Hiệu năng của MPC bị giới hạn bởi độ chính xác của mô hình. <strong>MPC dựa trên học</strong> (Hewing và cộng sự, 2020) giữ mô hình vật lý làm khung và học phần dư $\mathbf{x}_{k+1} = f_d(\mathbf{x}_k, \mathbf{u}_k) + g_\phi(\mathbf{x}_k, \mathbf{u}_k)$ từ dữ liệu vận hành, ví dụ bằng quá trình Gauss (GP) – cho cả giá trị trung bình lẫn độ bất định – hoặc mạng nơ-ron nhỏ. Độ bất định của GP có thể đưa vào ràng buộc dưới dạng <em>ràng buộc cơ hội</em>, giúp bộ điều khiển thận trọng hơn ở vùng trạng thái ít dữ liệu. Đây là hướng kết hợp tự nhiên giữa lý thuyết điều khiển và học máy: học chỉ phần mô hình còn thiếu, còn cấu trúc tối ưu và ràng buộc vẫn do MPC đảm bảo.</p>
 <h2 id="6-kiểm-chứng-trên-ros-2-và-gazebo">6. Kiểm chứng trên ROS 2 và Gazebo</h2>
 <p>Kiến trúc tối thiểu gồm: Gazebo mô phỏng xe với plugin <code>DiffDrive</code> (hoặc <code>AckermannSteering</code>) nhận <code>cmd_vel</code> và xuất odometry; <code>ros_gz_bridge</code> chuyển các chủ đề sang ROS 2; một nút EKF (bài đầu tiên) xuất trạng thái ước lượng; và nút NMPC chạy theo bộ định thời 10–20 Hz:</p>
-<pre><code class="language-python">import rclpy
+<pre><code class="python">import rclpy
 from rclpy.node import Node
 from nav_msgs.msg import Odometry, Path
 from geometry_msgs.msg import Twist
@@ -142,6 +143,7 @@ class NMPCNode(Node):
         self.pub.publish(cmd)
     # on_odom / on_path / reference_window omitted for brevity
 </code></pre>
+
 <p>Nên đánh giá bằng các chỉ số định lượng trên cùng một tập quỹ đạo: RMSE và cực đại của sai số ngang, thời gian giải ở phân vị 95% và 99% (không phải trung bình – MPC thất bại ở các chu kỳ chậm nhất), số lần vi phạm ràng buộc, và năng lượng điều khiển. So sánh với Pure Pursuit làm đường cơ sở, và <strong>thêm trễ nhân tạo</strong> vào vòng điều khiển để kiểm tra khâu bù trễ trước khi lên xe thật. Gazebo cho phép thay đổi hệ số ma sát bề mặt để tái hiện hiện tượng trượt – một phép thử tốt cho mô hình trượt hoặc phần dư học được.</p>
 <h2 id="kết-luận">Kết luận</h2>
 <p>NMPC mang lại cho UGV khả năng nhìn trước và tôn trọng ràng buộc, nhưng hiệu quả thực tế phụ thuộc vào ba yếu tố ngoài bản thân công thức tối ưu: mô hình đủ đúng ở chế độ vận hành, khả năng giải trong thời gian thực, và xử lý trễ. Học máy bổ sung phần mô hình còn thiếu mà không phá vỡ cấu trúc an toàn của MPC. Ở bài tiếp theo, tôi sẽ đi xa hơn: học trực tiếp chính sách điều khiển bằng học tăng cường trong MuJoCo.</p>
