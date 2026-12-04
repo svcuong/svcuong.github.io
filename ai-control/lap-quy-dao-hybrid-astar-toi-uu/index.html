@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lập quỹ đạo cho robot di động – từ tìm kiếm Hybrid A* đến tối ưu hóa quỹ đạo khả thi động học | Sái Văn Cường</title>
 <meta name="description" content="Phân cấp bài toán lập quỹ đạo, vì sao A* trên lưới không đủ cho xe có ràng buộc phi holonom, cách Hybrid A* kết hợp tìm kiếm rời rạc với trạng thái liên tục, và cách làm mịn kết quả bằng tối ưu hóa quỹ đạo với CasADi.">
-<link rel="icon" type="image/png" href="/images/icon_hu47efca792e1e7000f9078d7b8f1dac48_31011_32x32_fill_lanczos_center_2.PNG">
+<link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/images/favicon-192.png">
+<link rel="apple-touch-icon" href="/images/favicon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/site.css">
@@ -46,9 +48,9 @@
 </ol>
 <p>Ranh giới giữa các tầng không cứng: MPC có thể vừa lập quỹ đạo cục bộ vừa điều khiển. Nhưng việc phân tầng giúp mỗi bài toán con đủ nhỏ để giải trong thời gian thực.</p>
 <h2 id="2-vì-sao-a-trên-lưới-chưa-đủ">2. Vì sao A* trên lưới chưa đủ</h2>
-<p>A<em> tìm đường ngắn nhất trên đồ thị với hàm ưu tiên $f(n) = g(n) + h(n)$, trong đó $g$ là chi phí đã đi và $h$ là ước lượng chi phí còn lại. Nếu $h$ <strong>chấp nhận được</strong> (không bao giờ ước lượng quá), A</em> trả về đường tối ưu. Trên lưới 8 hướng, đường tìm được gồm các đoạn thẳng nối tâm ô với góc gấp 45°. Xe Ackermann với bán kính quay tối thiểu $R_{\min}$ không thể đi theo đường như vậy, và việc "làm mịn" hậu kỳ không đảm bảo kết quả còn tránh được vật cản.</p>
+<p>A<em> tìm đường ngắn nhất trên đồ thị với hàm ưu tiên $f(n) = g(n) + h(n)$, trong đó $g$ là chi phí đã đi và $h$ là ước lượng chi phí còn lại. Nếu $h$ </em><em>chấp nhận được</em><em> (không bao giờ ước lượng quá), A</em> trả về đường tối ưu. Trên lưới 8 hướng, đường tìm được gồm các đoạn thẳng nối tâm ô với góc gấp 45°. Xe Ackermann với bán kính quay tối thiểu $R_{\min}$ không thể đi theo đường như vậy, và việc "làm mịn" hậu kỳ không đảm bảo kết quả còn tránh được vật cản.</p>
 <h2 id="3-hybrid-a">3. Hybrid A*</h2>
-<p>Hybrid A* (Dolgov và cộng sự, 2010), dùng trên xe tự hành Junior của Stanford tại DARPA Urban Challenge, giải quyết vấn đề này bằng ý tưởng: <strong>tìm kiếm trên lưới rời rạc nhưng lưu trạng thái liên tục</strong>.</p>
+<p>Hybrid A<em> (Dolgov và cộng sự, 2010), dùng trên xe tự hành Junior của Stanford tại DARPA Urban Challenge, giải quyết vấn đề này bằng ý tưởng: </em><em>tìm kiếm trên lưới rời rạc nhưng lưu trạng thái liên tục</em>*.</p>
 <ul>
 <li>Không gian trạng thái là $(x, y, \theta)$, được rời rạc hóa thành ô 3 chiều chỉ để <strong>cắt tỉa</strong>: mỗi ô giữ tối đa một nút.</li>
 <li>Mỗi nút được mở rộng bằng các <strong>nguyên thủy chuyển động</strong> tích phân từ mô hình xe đạp, ví dụ góc lái $\delta \in \{-\delta_{\max}, 0, \delta_{\max}\}$, đi tiến và lùi, trên một cung dài cố định. Nút con lưu tọa độ <strong>liên tục</strong> chính xác, nên đường tìm được luôn khả thi về động học.</li>
@@ -59,7 +61,7 @@
 <p>$$
 \dot x = v\cos\theta,\qquad \dot y = v\sin\theta,\qquad \dot\theta = \frac{v}{L}\tan\delta ,
 $$</p>
-<p>với $L$ là chiều dài cơ sở. Đổi lại tính khả thi, Hybrid A* mất tính đầy đủ và tối ưu tuyệt đối: hai trạng thái liên tục khác nhau rơi vào cùng ô thì một trong hai bị bỏ. Trong thực tế, đường tìm được gần tối ưu và đủ tốt để làm <strong>khởi tạo</strong> cho bước tối ưu hóa.</p>
+<p>với $L$ là chiều dài cơ sở. Đổi lại tính khả thi, Hybrid A<em> mất tính đầy đủ và tối ưu tuyệt đối: hai trạng thái liên tục khác nhau rơi vào cùng ô thì một trong hai bị bỏ. Trong thực tế, đường tìm được gần tối ưu và đủ tốt để làm </em><em>khởi tạo</em>* cho bước tối ưu hóa.</p>
 <p>Trên ROS 2, Nav2 cung cấp <code>nav2_smac_planner</code> với ba biến thể: 2D A<em>, Hybrid A</em> (mô hình Dubins hoặc Reeds–Shepp) và State Lattice. Đây là lựa chọn mặc định hợp lý cho xe Ackermann hoặc xe có kích thước lớn so với hành lang.</p>
 <h2 id="4-tối-ưu-hóa-quỹ-đạo">4. Tối ưu hóa quỹ đạo</h2>
 <p>Đường do tìm kiếm sinh ra vẫn có độ cong thay đổi đột ngột tại chỗ nối các nguyên thủy và chưa có tham số hóa thời gian. Bước tiếp theo là giải một <strong>bài toán điều khiển tối ưu</strong> (OCP):</p>
@@ -74,7 +76,7 @@ $$</p>
 <p>Ràng buộc va chạm là phần khó vì nó không lồi. Cách thực dụng: biểu diễn xe bằng vài đường tròn phủ thân xe, và yêu cầu khoảng cách từ tâm mỗi đường tròn tới vật cản lớn hơn bán kính. Với vật cản đa giác, OBCA (Zhang, Liniger, Borrelli 2021) dùng đối ngẫu để viết ràng buộc khoảng cách giữa hai tập lồi dưới dạng trơn. <strong>Khởi tạo bằng nghiệm Hybrid A</strong>* gần như bắt buộc: bộ giải cục bộ như IPOPT sẽ hội tụ về nghiệm tối ưu cục bộ gần với điểm khởi đầu, và đường khả thi từ tìm kiếm đảm bảo đó là một nghiệm "đúng phía" của các vật cản.</p>
 <h3 id="ví-dụ-với-casadi">Ví dụ với CasADi</h3>
 <p>Đoạn mã dưới đây giải bài toán chuyển xe từ một tư thế tới tư thế khác với thời gian tự do, tránh một vật cản tròn, bằng bắn đa điểm với tích phân RK4:</p>
-<pre><code class="python">import casadi as ca
+<pre><code class="language-python">import casadi as ca
 import numpy as np
 
 L, N = 2.7, 60                       # wheelbase [m], number of intervals
@@ -118,7 +120,6 @@ opti.set_initial(T, 15)
 opti.solver(&quot;ipopt&quot;)
 sol = opti.solve()
 </code></pre>
-
 <p>Nếu thay khởi tạo trên bằng một đường thẳng cắt qua vật cản, IPOPT thường dừng ở trạng thái <code>Restoration_Failed</code> – minh họa trực tiếp vai trò của khởi tạo đã nói ở trên. Trong ứng dụng thật, khởi tạo <code>X</code> bằng đường Hybrid A* đã tham số hóa thời gian, và thêm phạt đạo hàm góc lái để tránh đánh lái giật.</p>
 <h2 id="5-các-họ-phương-pháp-khác">5. Các họ phương pháp khác</h2>
 <ul>
