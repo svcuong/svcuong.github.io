@@ -57,7 +57,7 @@ $$</p>
 \underbrace{\begin{bmatrix} (\mathbf{p}_i \times \mathbf{n}_i)^\top &amp; \mathbf{n}_i^\top \end{bmatrix}}_{\mathbf{a}_i^\top} \boldsymbol\xi = \mathbf{n}_i^\top(\mathbf{q}_i - \mathbf{p}_i) .
 $$</p>
 <p>Xếp chồng các phương trình và giải bình phương tối thiểu $A^\top A\,\boldsymbol\xi = A^\top \mathbf{b}$ cho một bước Gauss–Newton. Dạng này hội tụ nhanh hơn nhiều trong môi trường nhân tạo và là nền tảng của LOAM, FAST-LIO.</p>
-<pre><code class="language-python">import numpy as np
+<pre><code class="python">import numpy as np
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
@@ -74,6 +74,7 @@ def point_to_plane_step(P, Q, Nq, tree, max_dist=1.0):
 
 # usage: tree = cKDTree(Q); iterate P = (R @ P.T).T + t until the update is small
 </code></pre>
+
 <h3 id="ndt">NDT</h3>
 <p>Phép biến đổi phân bố chuẩn (NDT, Biber &amp; Straßer 2003; Magnusson 2009) chia bản đồ thành lưới voxel, mỗi voxel được mô tả bằng một phân bố Gauss $\mathcal{N}(\boldsymbol\mu_j, \Sigma_j)$. Hàm mục tiêu là tổng log-likelihood của các điểm đã biến đổi. NDT không cần tìm điểm gần nhất, bộ nhớ gọn hơn đám mây điểm gốc, và là lựa chọn phổ biến cho <strong>định vị trên bản đồ có trước</strong>, ví dụ trong Autoware.</p>
 <h2 id="2-ba-nguồn-sai-số-đặc-thù-của-lidar">2. Ba nguồn sai số đặc thù của LiDAR</h2>
@@ -96,7 +97,7 @@ $$</p>
 <p>Hai thước đo chuẩn (Sturm và cộng sự, 2012) là <strong>sai số quỹ đạo tuyệt đối</strong> (ATE) – RMSE vị trí sau khi căn chỉnh quỹ đạo ước lượng với quỹ đạo thật bằng một phép biến đổi cứng – và <strong>sai số tư thế tương đối</strong> (RPE) – sai số chuyển động tương đối trên các đoạn có độ dài cố định, phản ánh tốc độ trôi. Công cụ <code>evo</code> (Grupp, 2017) tính cả hai từ file quỹ đạo định dạng TUM hoặc KITTI. Báo cáo RPE theo phần trăm quãng đường như trên bộ dữ liệu KITTI giúp so sánh công bằng giữa các phương pháp.</p>
 <h2 id="5-kiểm-chứng-trên-gazebo">5. Kiểm chứng trên Gazebo</h2>
 <p>Gazebo (bản Harmonic trở đi) có cảm biến <code>gpu_lidar</code> mô phỏng LiDAR nhiều tia trên GPU. Đoạn SDF dưới đây mô tả một LiDAR 16 tia, 10 Hz, gắn trên thân xe:</p>
-<pre><code class="language-xml">&lt;sensor name=&quot;lidar&quot; type=&quot;gpu_lidar&quot;&gt;
+<pre><code class="xml">&lt;sensor name=&quot;lidar&quot; type=&quot;gpu_lidar&quot;&gt;
   &lt;pose&gt;0 0 0.4 0 0 0&lt;/pose&gt;
   &lt;topic&gt;lidar&lt;/topic&gt;
   &lt;update_rate&gt;10&lt;/update_rate&gt;
@@ -130,6 +131,7 @@ $$</p>
   &lt;visualize&gt;true&lt;/visualize&gt;
 &lt;/sensor&gt;
 </code></pre>
+
 <p>Thế giới mô phỏng cần plugin <code>gz-sim-sensors-system</code> (với <code>render_engine</code> là <code>ogre2</code>) và cầu nối <code>ros_gz_bridge</code> để đưa đám mây điểm sang ROS 2. Lưu ý một hạn chế quan trọng: cảm biến mô phỏng trả về toàn bộ lần quét <strong>tại một thời điểm</strong>, nên không tái hiện được méo do chuyển động. Muốn kiểm tra khâu bù méo phải tự gán tem thời gian cho từng điểm theo góc phương vị và biến dạng đám mây điểm theo quỹ đạo thật, hoặc dùng dữ liệu thật.</p>
 <p>Các kịch bản kiểm chứng nên có: hành lang dài không đặc trưng (kiểm tra phát hiện suy biến), vòng kín lớn (kiểm tra đóng vòng lặp), và môi trường có vật thể di động (kiểm tra độ bền).</p>
 <h2 id="kết-luận">Kết luận</h2>
